@@ -1,0 +1,12 @@
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+**/data
+apps/mobile
+apps/web
+examples
+docs
+**/*.log
+**/google-services.json
+**/*firebase-adminsdk*.json

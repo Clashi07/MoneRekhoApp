@@ -1,0 +1,28 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <uses-permission android:name="android.permission.INTERNET" />
+
+  <!-- Lets getInstalledApps() list launchable apps without the restricted QUERY_ALL_PACKAGES permission. -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+  </queries>
+
+  <application>
+    <!--
+      The user must grant "Notification access" to this app in system settings. Until then
+      the service is never bound, so declaring it here is inert.
+    -->
+    <service
+      android:name="expo.modules.notificationlistener.HubNotificationListenerService"
+      android:exported="true"
+      android:label="MoneRekho"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

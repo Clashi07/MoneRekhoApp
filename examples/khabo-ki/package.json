@@ -1,0 +1,15 @@
+{
+  "name": "@notify-hub/example-khabo-ki",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "watch": "node --env-file-if-exists=.env watch.mjs",
+    "send": "node --env-file-if-exists=.env send-lunch.mjs",
+    "test": "node --test page.test.mjs"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.8.0",
+    "@supabase/supabase-js": "^2.84.0"
+  }
+}

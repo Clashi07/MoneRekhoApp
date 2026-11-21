@@ -1,0 +1,59 @@
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
+import { api } from "./api";
+import { ensureKeyPair } from "./e2ee";
+import { storage } from "./storage";
+
+export type PushResult = "ok" | "denied" | "unsupported" | "error";
+
+/** Short reason for the last failed registration (e.g. Firebase not configured). Never contains tokens. */
+let lastPushError: string | null = null;
+export const getLastPushError = () => lastPushError;
+
+/**
+ * Registers this phone with the hub. Must be called from a user action (permission prompt).
+ *
+ * Android: the device token is an FCM registration token, which the API sends to via FCM HTTP v1.
+ * iOS: Expo returns an APNs token, but the API talks to FCM, so iOS needs Firebase Messaging wired
+ * in first (see docs/mobile.md). Until then iOS reports "unsupported" instead of silently failing.
+ */
+export async function registerForPush(): Promise<PushResult> {
+  if (Platform.OS !== "android") return "unsupported";
+  try {
+    await Notifications.setNotificationChannelAsync("default", {
+      name: "Notifications",
+      importance: Notifications.AndroidImportance.HIGH,
+    });
+    const perm = await Notifications.requestPermissionsAsync();
+    if (!perm.granted) return "denied";
+
+    const { data: pushToken } = await Notifications.getDevicePushTokenAsync();
+    const e2ee = await storage.isE2eeOn();
+    const publicKey = e2ee ? (await ensureKeyPair()).publicKey : undefined;
+
+    const r = await api<{ id?: string }>("/devices", {
+      body: { platform: "android", name: "Android phone", pushToken: String(pushToken), ...(publicKey ? { publicKey } : {}) },
+    });
+    if (!r.ok || !r.data.id) return "error";
+    await storage.setDeviceId(r.data.id);
+    lastPushError = null;
+    return "ok";
+  } catch (e) {
+    lastPushError = (e instanceof Error ? e.message : String(e)).slice(0, 160);
+    return "error";
+  }
+}
+
+export async function unregisterPush() {
+  const id = await storage.getDeviceId();
+  if (id) await api(`/devices/${id}`, { method: "DELETE" });
+  await storage.clearDeviceId();
+}
+
+/** FCM rotates tokens occasionally: re-register silently so the server never holds a stale one. */
+export function watchTokenRefresh(): () => void {
+  const sub = Notifications.addPushTokenListener(async () => {
+    if (await storage.getDeviceId()) await registerForPush();
+  });
+  return () => sub.remove();
+}

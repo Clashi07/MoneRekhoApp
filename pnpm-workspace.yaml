@@ -1,0 +1,12 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "examples/*"
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: false # optional native accelerator for bullmq; JS fallback is used
+  sharp: true
+  unrs-resolver: true
+minimumReleaseAgeExclude:
+  - expo-router@58.0.32
+nodeLinker: hoisted

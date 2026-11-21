@@ -1,0 +1,16 @@
+node_modules
+.env
+.env.*
+!.env.example
+*.log
+dist
+.next
+.expo
+data
+coverage
+# native build output
+apps/mobile/android
+apps/mobile/ios
+build
+.gradle
+.cxx

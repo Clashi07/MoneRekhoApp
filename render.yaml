@@ -1,0 +1,36 @@
+# Render Blueprint: New → Blueprint → pick this repo. Secrets (sync: false) are entered in the dashboard, never committed.
+services:
+  - type: web
+    name: monerekho-api
+    runtime: docker
+    plan: free
+    region: singapore # same region as the Neon database
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "true"
+      - key: RUN_WORKERS
+        value: "true"
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        value: /etc/secrets/firebase.json # upload the service-account key as a Secret File named firebase.json
+      - { key: DATABASE_URL, sync: false }
+      - { key: DATA_ENCRYPTION_KEY, sync: false }
+      - { key: PUBLIC_API_URL, sync: false }
+      - { key: WEB_ORIGIN, sync: false }
+      - { key: ALLOW_SIGNUP, sync: false }
+      - { key: VAPID_PUBLIC_KEY, sync: false }
+      - { key: VAPID_PRIVATE_KEY, sync: false }
+      - { key: VAPID_SUBJECT, sync: false }
+      - { key: CHANNELS_OWNER_EMAIL, sync: false }
+      - { key: DISCORD_WEBHOOK_URL, sync: false }
+      - { key: SMTP_URL, sync: false }
+      - { key: MAIL_FROM, sync: false }
+      - { key: MAIL_TO, sync: false }
+      - { key: KHABOKI_SUPABASE_URL, sync: false }
+      - { key: KHABOKI_SUPABASE_ANON_KEY, sync: false }
