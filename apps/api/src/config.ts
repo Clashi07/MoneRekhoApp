@@ -50,7 +50,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = EnvSchema.safeParse(cleaned);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n");
-    throw new Error(`Invalid environment:\n${issues}`);
+    // Names + state only, never values: lets a host log show "empty" vs "missing" vs "set".
+    const state = (k: string) => (env[k] === undefined ? "missing" : env[k] === "" ? "EMPTY" : "set");
+    const seen = Object.keys(EnvSchema.shape)
+      .map((k) => `${k}=${state(k)}`)
+      .join(", ");
+    throw new Error(`Invalid environment:\n${issues}\nSettings seen by this process: ${seen}\nTotal env vars: ${Object.keys(env).length}`);
   }
   return parsed.data;
 }
