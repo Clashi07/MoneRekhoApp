@@ -32,7 +32,17 @@ export function visibleText(html: string): string {
     .trim();
 }
 
-export type LunchPage = { state: "login" } | { state: "unknown"; reason: string } | { state: "none" } | { state: "menu"; summary: string };
+/**
+ * Once ordering is over the page says so. Matches "closes 11:30" NOT (that is still open).
+ * Wording is a best guess until a real closed page has been seen: reminders are also capped (maxReminders).
+ */
+const CLOSED = [/order(?:ing|s)?\s+(?:is\s+|are\s+|has\s+)?(?:now\s+)?closed/i, /closed\s+for\s+order/i, /locked\s*in/i, /অর্ডার.{0,20}বন্ধ/];
+
+export type LunchPage =
+  | { state: "login" }
+  | { state: "unknown"; reason: string }
+  | { state: "none" }
+  | { state: "menu"; summary: string; closed: boolean };
 
 export function readLunchPage(html: string, finalUrl = ""): LunchPage {
   if (/\/login(\?|$)/.test(finalUrl)) return { state: "login" };
@@ -48,7 +58,7 @@ export function readLunchPage(html: string, finalUrl = ""): LunchPage {
     .map((l) => l.trim())
     .filter(Boolean)
     .join(" · ");
-  return { state: "menu", summary: card.slice(0, 300) || "The menu is up." };
+  return { state: "menu", summary: card.slice(0, 300) || "The menu is up.", closed: CLOSED.some((re) => re.test(section)) };
 }
 
 /** Khabo Ki?'s day is Dhaka's day. */
@@ -110,17 +120,19 @@ export function khaboKiAdapter(opts: { supabaseUrl: string; anonKey: string; htt
     const page = readLunchPage(await res.text(), res.url || PAGE);
     if (page.state === "login" || page.state === "unknown") return page;
     if (page.state === "none") return { state: "idle", status: "No menu yet today" };
-    const date = dhakaDate(now);
+    if (page.closed) return { state: "closed", status: "Ordering closed, no more notifications today" };
+    const key = `khaboki:${dhakaDate(now)}:menu`;
     return {
-      state: "event",
+      state: "open",
       status: "Menu is up",
-      notification: {
-        title: "Today's lunch is up 🍛",
-        body: page.summary,
+      notification: { title: "Today's lunch is up 🍛", body: page.summary, url: PAGE, priority: "high", dedupeKey: key },
+      reminder: (n) => ({
+        title: "Reminder: lunch ordering is still open 🍛",
+        body: `You haven't opened today's lunch yet. ${page.summary}`.slice(0, 500),
         url: PAGE,
         priority: "high",
-        dedupeKey: `khaboki:${date}:menu`,
-      },
+        dedupeKey: `${key}:r${n}`,
+      }),
     };
   }
 

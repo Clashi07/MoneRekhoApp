@@ -10,7 +10,14 @@ export type SiteCheck =
   | { state: "login" } // session expired: log in again
   | { state: "unknown"; reason: string } // page not understood: do nothing
   | { state: "idle"; status: string } // nothing to notify ("No menu yet")
-  | { state: "event"; status: string; notification: NormalizedNotification };
+  | { state: "event"; status: string; notification: NormalizedNotification }
+  /**
+   * Something the user must act on before it closes (e.g. lunch menu): send `notification` once, then
+   * `reminder(n)` while it is still unread, up to the source's limits.
+   */
+  | { state: "open"; status: string; notification: NormalizedNotification; reminder: (n: number) => NormalizedNotification }
+  /** The thing closed: never notify (and stop reminders). */
+  | { state: "closed"; status: string };
 
 export interface SiteAdapter {
   id: SiteId;

@@ -65,6 +65,10 @@ export const SITES: Record<SiteId, { label: string; usernameLabel: string; usern
 export const SiteLoginConfig = z.strictObject({
   site: SiteId,
   intervalMinutes: z.number().int().min(5).max(1440).default(5),
+  /** While a notice is unread (and still open): remind this often... */
+  remindEveryMinutes: z.number().int().min(10).max(240).default(30),
+  /** ...at most this many times. 0 = never remind. */
+  maxReminders: z.number().int().min(0).max(10).default(3),
 });
 export type SiteLoginConfig = z.infer<typeof SiteLoginConfig>;
 

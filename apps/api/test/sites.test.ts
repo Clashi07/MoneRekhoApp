@@ -173,6 +173,109 @@ describe("site-login poller", () => {
   });
 });
 
+describe("lunch notices: post once, remind only while unread, silent after close", () => {
+  const KEY = "khaboki:2026-11-21:menu";
+  const open: SiteCheck = {
+    state: "open",
+    status: "Menu is up",
+    notification: { title: "Today's lunch is up 🍛", body: "beef + khichuri", priority: "high", dedupeKey: KEY },
+    reminder: (n) => ({ title: "Reminder: lunch ordering is still open 🍛", body: "beef + khichuri", priority: "high", dedupeKey: `${KEY}:r${n}` }),
+  };
+  const closed: SiteCheck = { state: "closed", status: "Ordering closed, no more notifications today" };
+  const at = (min: number) => new Date(Date.UTC(2026, 10, 21, 4, 0) + min * 60_000);
+  const pollAt = async (min: number) => {
+    await ctx.deps.db.query("UPDATE sources SET last_polled_at = NULL WHERE type = 'site-login'");
+    await pollDueSiteLogins(ctx.deps, { now: at(min) });
+    await ctx.deps.queue.idle();
+  };
+  const titles = async (h: Record<string, string>) =>
+    ((await ctx.app.inject({ method: "GET", url: "/v1/notifications", headers: h })).json().items as { id: string; title: string }[]).map((n) => n.title);
+
+  async function setup() {
+    const u = await signup(ctx);
+    const id = (await create(u.headers)).json().source.id as string;
+    return { u, id };
+  }
+
+  it("unread: first notice, then a reminder every 30 min, capped at 3, nothing in between", async () => {
+    const { u } = await setup();
+    site.page = open;
+    await pollAt(0);
+    await pollAt(10); // too soon
+    expect(await titles(u.headers)).toEqual(["Today's lunch is up 🍛"]);
+    await pollAt(31);
+    await pollAt(45); // too soon after reminder 1
+    await pollAt(62);
+    await pollAt(93);
+    await pollAt(130);
+    await pollAt(200); // limit reached
+    const t = await titles(u.headers);
+    expect(t.filter((x) => x.startsWith("Reminder"))).toHaveLength(3);
+    expect(t).toHaveLength(4);
+  });
+
+  it("reading the notice stops reminders", async () => {
+    const { u } = await setup();
+    site.page = open;
+    await pollAt(0);
+    const items = (await ctx.app.inject({ method: "GET", url: "/v1/notifications", headers: u.headers })).json().items as { id: string }[];
+    await ctx.app.inject({ method: "POST", url: "/v1/notifications/read", headers: u.headers, payload: { ids: items.map((i) => i.id) } });
+    await pollAt(40);
+    await pollAt(80);
+    expect(await titles(u.headers)).toEqual(["Today's lunch is up 🍛"]);
+  });
+
+  it("reading a reminder also stops further reminders", async () => {
+    const { u } = await setup();
+    site.page = open;
+    await pollAt(0);
+    await pollAt(31);
+    const items = (await ctx.app.inject({ method: "GET", url: "/v1/notifications", headers: u.headers })).json().items as { id: string; title: string }[];
+    const reminder = items.find((i) => i.title.startsWith("Reminder"))!;
+    await ctx.app.inject({ method: "POST", url: "/v1/notifications/read", headers: u.headers, payload: { ids: [reminder.id] } });
+    await pollAt(70);
+    await pollAt(110);
+    expect((await titles(u.headers)).filter((x) => x.startsWith("Reminder"))).toHaveLength(1);
+  });
+
+  it("ordering closed: no reminder even though the notice is unread", async () => {
+    const { u } = await setup();
+    site.page = open;
+    await pollAt(0);
+    site.page = closed;
+    await pollAt(40);
+    await pollAt(80);
+    expect(await titles(u.headers)).toEqual(["Today's lunch is up 🍛"]);
+  });
+
+  it("first seen already closed: nothing is sent at all", async () => {
+    const { u } = await setup();
+    site.page = closed;
+    await pollAt(0);
+    expect(await titles(u.headers)).toEqual([]);
+  });
+
+  it("reminders are pushed to the phone like any notification", async () => {
+    const u = await signup(ctx);
+    await ctx.app.inject({ method: "POST", url: "/v1/devices", headers: u.headers, payload: { platform: "android", pushToken: "reminder-token".padEnd(30, "x") } });
+    await create(u.headers);
+    ctx.fcm.sent.length = 0;
+    site.page = open;
+    await pollAt(0);
+    await pollAt(31);
+    expect(ctx.fcm.sent.map((s) => s.msg.title)).toEqual(["Today's lunch is up 🍛", "Reminder: lunch ordering is still open 🍛"]);
+  });
+});
+
+describe("Khabo Ki? closed-page detection", () => {
+  const page = (card: string) => `<h1>Today&#x27;s lunch</h1><p>21 Nov 2026</p><section>${card}</section>`;
+  it("still open when it only mentions when ordering closes; closed once it says so", () => {
+    expect(readLunchPage(page("<h3>beef + khichuri</h3><p>Ordering closes 11:30</p>"))).toMatchObject({ state: "menu", closed: false });
+    expect(readLunchPage(page("<h3>beef + khichuri</h3><p>Ordering closed</p>"))).toMatchObject({ state: "menu", closed: true });
+    expect(readLunchPage(page("<p>Locked in: beef + khichuri</p>"))).toMatchObject({ closed: true });
+  });
+});
+
 describe("Khabo Ki? page reader", () => {
   const shell = (card: string) =>
     `<html><head><script>self.__next_f.push([1,"Today's lunch rsc"])</script></head><body><nav>Today Parties Money</nav><main><h1>Today&#x27;s lunch</h1><p>21 Nov 2026</p><section>${card}</section></main></body></html>`;
