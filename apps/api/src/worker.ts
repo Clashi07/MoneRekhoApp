@@ -12,7 +12,7 @@ if (!config.REDIS_URL) {
   process.exit(1);
 }
 const deps = await createDeps(config);
-const stop = startPollers(deps);
+const stop = startPollers(deps, console.log, 60_000, config.RETENTION_DAYS);
 console.log("worker running");
 
 async function shutdown() {

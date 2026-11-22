@@ -1,7 +1,9 @@
 package expo.modules.notificationlistener
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -14,6 +16,16 @@ class NotificationListenerModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("NotificationListener")
+
+    /** Is the listener service part of this build? (The "lite" build omits it so Play Protect lets it be sideloaded.) */
+    Function("isAvailable") {
+      try {
+        context.packageManager.getServiceInfo(ComponentName(context, HubNotificationListenerService::class.java), 0)
+        true
+      } catch (_: PackageManager.NameNotFoundException) {
+        false
+      }
+    }
 
     /** Has the user granted "Notification access" to this app? (Only they can, in system settings.) */
     Function("isAccessGranted") {

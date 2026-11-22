@@ -47,6 +47,10 @@ export default function Settings() {
   const [fwdMsg, setFwdMsg] = useState<string | null>(null);
   const [alarmMsg, setAlarmMsg] = useState<string | null>(null);
   const [alarmOn, setAlarmOn] = useState(true);
+  const [email, setEmail] = useState<string | null>(null);
+  const [phones, setPhones] = useState<{ id: string; name: string | null; alarmMode: string }[]>([]);
+  const [myDeviceId, setMyDeviceId] = useState<string | null>(null);
+  const [server, setServer] = useState("");
   const [fullScreenOk, setFullScreenOk] = useState(true);
 
   useFocusEffect(
@@ -55,6 +59,14 @@ export default function Settings() {
         setRegistered(!!(await storage.getDeviceId()));
         setE2ee(await storage.isE2eeOn());
         setAlarmOn(await storage.isAlarmOn());
+        setEmail(await storage.getEmail()); // instant, works offline
+        setServer(await getApiUrl());
+        await loadPhones();
+        const me = await api<{ user?: { email?: string } }>("/auth/me");
+        if (me.ok && me.data.user?.email) {
+          setEmail(me.data.user.email);
+          await storage.setEmail(me.data.user.email); // also fills it in for sessions from before this existed
+        }
         setFullScreenOk(AlarmScreen.canUseFullScreenIntent());
         if (NotificationListener.supported) {
           setGranted(NotificationListener.isAccessGranted());
@@ -65,11 +77,18 @@ export default function Settings() {
     }, []),
   );
 
+  async function loadPhones() {
+    setMyDeviceId(await storage.getDeviceId());
+    const r = await api<{ devices?: { id: string; name: string | null; alarmMode: string }[] }>("/devices");
+    if (r.ok) setPhones(r.data.devices ?? []);
+  }
+
   async function enablePush() {
     setBusy(true);
     const r = await registerForPush();
     setPushState(r);
     setRegistered(r === "ok");
+    await loadPhones();
     setBusy(false);
   }
 
@@ -150,6 +169,40 @@ export default function Settings() {
 
   return (
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ padding: 12, gap: 12 }} keyboardShouldPersistTaps="handled">
+      <Card>
+        <T bold>Profile</T>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: "#4f46e5", alignItems: "center", justifyContent: "center" }}>
+            <T bold size={20} color="#ffffff">{(email ?? "?").charAt(0).toUpperCase()}</T>
+          </View>
+          <View style={{ flex: 1 }}>
+            <T muted size={12}>Logged in as</T>
+            <T bold>{email ?? "…"}</T>
+          </View>
+        </View>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <T muted size={12}>Password</T>
+          <T>••••••••••</T>
+        </View>
+        <T size={12} muted>
+          Your password is never saved on this phone and cannot be shown. To use another account, log out below and log in again.
+        </T>
+        <T bold size={13}>Phones that get your notifications and alarms</T>
+        {phones.length === 0 ? (
+          <T size={12} color="#dc2626">None yet. Tap "Enable notifications" below on every phone you want alarms on.</T>
+        ) : (
+          phones.map((p) => (
+            <T key={p.id} size={13}>
+              {p.id === myDeviceId ? "📱 " : "• "}
+              {p.name ?? "Android phone"}
+              {p.id === myDeviceId ? " (this phone)" : ""} · {p.alarmMode === "screen" ? "alarm on" : p.alarmMode === "off" ? "alarm off" : "alarm sound only (update the app)"}
+            </T>
+          ))
+        )}
+        {!registered && <Button kind="primary" title="Enable notifications on this phone" busy={busy} onPress={enablePush} />}
+        {server ? <T size={12} muted>{server.startsWith("https://") ? "🔒 " : ""}{server.replace("https://", "").replace("http://", "")}</T> : null}
+      </Card>
+
       {Platform.OS === "android" && (
         <Card>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -192,7 +245,7 @@ export default function Settings() {
         </View>
       </Card>
 
-      {Platform.OS === "android" && (
+      {Platform.OS === "android" && NotificationListener.supported && (
         <Card>
           <T bold>Forward other apps&apos; notifications</T>
           <T muted size={13}>

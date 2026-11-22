@@ -1,3 +1,4 @@
+import { startMaintenance } from "./maintenance";
 import type { MonitorState } from "../connectors/url-monitor";
 import { pollSource } from "../connectors/url-monitor";
 import type { SourceRow } from "../db/rows";
@@ -42,7 +43,7 @@ export async function pollDueSources(
 }
 
 /** Runs pollDueSources + site logins on a timer. Returns a stop function. */
-export function startPollers(deps: SiteDeps, log: (m: string) => void = console.log, everyMs = 60_000): () => void {
+export function startPollers(deps: SiteDeps, log: (m: string) => void = console.log, everyMs = 60_000, retentionDays = 90): () => void {
   let running = false;
   const tick = async () => {
     if (running) return;
@@ -59,5 +60,9 @@ export function startPollers(deps: SiteDeps, log: (m: string) => void = console.
   const t = setInterval(tick, everyMs);
   t.unref();
   void tick();
-  return () => clearInterval(t);
+  const stopMaintenance = startMaintenance(deps.db, retentionDays, log);
+  return () => {
+    clearInterval(t);
+    stopMaintenance();
+  };
 }

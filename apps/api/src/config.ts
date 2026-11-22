@@ -36,6 +36,12 @@ const EnvSchema = z.object({
   /** Khabo Ki?'s PUBLIC Supabase settings (shipped in its web bundle). Enables the "site-login" Khabo Ki? source. */
   KHABOKI_SUPABASE_URL: z.string().url().optional(),
   KHABOKI_SUPABASE_ANON_KEY: z.string().optional(),
+  /** Notifications older than this many days are deleted by the daily housekeeping (min 7). */
+  RETENTION_DAYS: z.coerce.number().int().min(7).max(3650).default(90),
+  /** Ping our own public /health so a free host does not put the server (and the lunch watcher) to sleep. */
+  KEEP_ALIVE: bool(true),
+  /** Defaults to PUBLIC_API_URL in production. */
+  KEEP_ALIVE_URL: z.string().url().optional(),
   RUN_WORKERS: bool(true),
   ALLOW_SIGNUP: bool(true),
   /** Set true when running behind a reverse proxy so req.ip is the real client (rate limits depend on it). */

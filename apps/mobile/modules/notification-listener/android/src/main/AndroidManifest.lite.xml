@@ -1,0 +1,8 @@
+<!--
+  "Lite" manifest: used instead of AndroidManifest.xml when building with -PmonerekhoLite=true.
+  Leaves out the NotificationListenerService (and the app-list query it needs): Google Play Protect blocks
+  sideloaded apps that declare a notification listener. Everything else in the app is unchanged.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

@@ -14,3 +14,9 @@ apps/mobile/ios
 build
 .gradle
 .cxx
+
+# local DB exports (ciphertext, but still private)
+backups
+
+# one-tap login credentials baked into the APK at build time
+apps/mobile/lib/quick-login.local.ts

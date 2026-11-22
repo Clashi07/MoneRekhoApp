@@ -2,7 +2,9 @@ import * as SecureStore from "expo-secure-store";
 import { storage } from "./storage";
 
 const SERVER_KEY = "nh.server";
-export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://10.0.2.2:4000").replace(/\/$/, "");
+/** The live server. Release builds use it unless EXPO_PUBLIC_API_URL says otherwise; dev builds talk to the PC (emulator alias). */
+export const PRODUCTION_API_URL = "https://monerekho-api.onrender.com";
+export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? (__DEV__ ? "http://10.0.2.2:4000" : PRODUCTION_API_URL)).replace(/\/$/, "");
 let current: string | null = null;
 
 /**

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from "react-native";
 import { useTheme } from "./theme";
 
@@ -29,11 +30,26 @@ export function Button({ title, onPress, kind = "default", busy, disabled }: { t
 
 export function Field(props: TextInputProps & { label: string }) {
   const c = useTheme();
-  const { label, ...rest } = props;
+  const { label, secureTextEntry, ...rest } = props;
+  const [shown, setShown] = useState(false);
   return (
     <View style={{ gap: 4 }}>
       <Text style={{ color: c.text, fontWeight: "600", fontSize: 13 }}>{label}</Text>
-      <TextInput placeholderTextColor={c.muted} autoCapitalize="none" {...rest} style={[s.input, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
+      <View>
+        <TextInput
+          placeholderTextColor={c.muted}
+          autoCapitalize="none"
+          {...rest}
+          secureTextEntry={secureTextEntry && !shown}
+          style={[s.input, secureTextEntry ? { paddingRight: 48 } : null, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]}
+        />
+        {secureTextEntry ? (
+          // Eye: tap to see what you typed, tap again to hide it.
+          <Pressable accessibilityRole="button" accessibilityLabel={shown ? "Hide password" : "Show password"} hitSlop={8} onPress={() => setShown((v) => !v)} style={s.eye}>
+            <Text style={{ fontSize: 20 }}>{shown ? "🙈" : "👁️"}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -41,5 +57,6 @@ export function Field(props: TextInputProps & { label: string }) {
 const s = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
   btn: { minHeight: 44, borderWidth: 1, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
+  eye: { position: "absolute", right: 0, top: 0, bottom: 0, width: 48, alignItems: "center", justifyContent: "center" },
   input: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 15 },
 });

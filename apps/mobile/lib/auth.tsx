@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api, setUnauthorizedHandler } from "./api";
+import { ensurePushRegistered } from "./push";
 import { storage } from "./storage";
 
 type AuthState = {
@@ -16,6 +17,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       void storage.clearToken();
+      void storage.clearEmail();
       setStatus("anon");
     });
     (async () => {
@@ -28,10 +30,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, []);
 
+  // Signed in => make sure THIS phone is registered for pushes/alarms (every phone on the account rings).
+  useEffect(() => {
+    if (status === "authed") void ensurePushRegistered().catch(() => {});
+  }, [status]);
+
   const login = useCallback<AuthState["login"]>(async (email, password, signup) => {
     const r = await api<{ token?: string }>(signup ? "/auth/signup" : "/auth/login", { body: { email, password }, token: null });
     if (r.ok && r.data.token) {
       await storage.setToken(r.data.token);
+      await storage.setEmail(email);
       setStatus("authed");
       return "ok";
     }
@@ -44,6 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (id) await api(`/devices/${id}`, { method: "DELETE" });
     await storage.clearToken();
     await storage.clearDeviceId();
+    await storage.clearEmail();
     setStatus("anon");
   }, []);
 

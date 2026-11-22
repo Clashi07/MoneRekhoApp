@@ -12,4 +12,12 @@ android {
     versionCode 1
     versionName '0.1.0'
   }
+  // "Lite" build (gradlew assembleRelease -PmonerekhoLite=true): no NotificationListenerService in the manifest.
+  // Google Play Protect blocks sideloaded apps that can read other apps' notifications (no "Install anyway"),
+  // so the lite APK is the one to hand to phones that refuse the full build.
+  sourceSets {
+    main {
+      manifest.srcFile project.hasProperty('monerekhoLite') ? 'src/main/AndroidManifest.lite.xml' : 'src/main/AndroidManifest.xml'
+    }
+  }
 }

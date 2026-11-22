@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { syncAlarmMode } from "@/lib/alarm";
 import { AuthProvider } from "@/lib/auth";
 import { ensureChannels } from "@/lib/channels";
+import { watchTokenRefresh } from "@/lib/push";
 import { useLiveNotifications } from "@/lib/live";
 
 export default function RootLayout() {
@@ -13,6 +14,7 @@ export default function RootLayout() {
   useEffect(() => {
     void ensureChannels().catch(() => {});
     void syncAlarmMode().catch(() => {});
+    return watchTokenRefresh(); // Google rotates push tokens now and then: tell the server
   }, []);
   return (
     <AuthProvider>
