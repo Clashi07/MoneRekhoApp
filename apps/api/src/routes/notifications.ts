@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { MarkRead, type NotificationDto } from "@notify-hub/shared";
-import type { NotificationRow } from "../db/rows";
+import type { NotificationRow, SourceRow } from "../db/rows";
+import { recordNotification } from "../services/notify";
 import { authenticate } from "./auth";
 
 type Joined = NotificationRow & { source_name: string; source_type: NotificationDto["sourceType"] };
@@ -70,6 +71,34 @@ export async function notificationRoutes(app: FastifyInstance) {
       );
     }
     return { ok: true };
+  });
+
+  /**
+   * "Test alarm" button in the app: sends the signed-in user ONE alarm notification (through the real
+   * path: stored, pushed to their phones, mirrored to their channels) so they can check volume / Do Not
+   * Disturb before the real lunch alarm. Attached to the user's own newest source (a notification needs one).
+   * Limited to one per minute.
+   */
+  app.post("/v1/notifications/test-alarm", { preHandler: authenticate }, async (req, reply) => {
+    const userId = req.user!.id;
+    const [recent] = await db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND dedupe_key LIKE 'test-alarm:%' AND created_at > now() - interval '1 minute'",
+      [userId],
+    );
+    if (recent!.n > 0) return reply.code(429).send({ error: "too_many", message: "Wait a minute before testing again." });
+    const [source] = await db.query<SourceRow>(
+      "SELECT * FROM sources WHERE user_id = $1 ORDER BY (type = 'site-login') DESC, created_at DESC LIMIT 1",
+      [userId],
+    );
+    if (!source) return reply.code(409).send({ error: "no_source", message: "Add a source first, then test the alarm." });
+    const r = await recordNotification(app.deps, source, {
+      title: "Test alarm ⏰",
+      body: "If this rang loudly, your lunch alarm works. Swipe it away to stop it.",
+      priority: "high",
+      alarm: true,
+      dedupeKey: `test-alarm:${Date.now()}`,
+    });
+    return { ok: true, id: r?.id ?? null, delivered: r?.delivered ?? false };
   });
 
   /** Soft delete: the dedupe key stays reserved so a re-sent event doesn't resurrect it. */

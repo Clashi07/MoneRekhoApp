@@ -38,8 +38,8 @@ export async function recordNotification(
   const decision = evaluateRules(rules, { sourceId: source.id, title, body, priority, now: new Date() });
 
   const rows = await db.query<{ id: string }>(
-    `INSERT INTO notifications (user_id, source_id, title_enc, body_enc, url, priority, dedupe_key, suppressed, suppress_reason)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    `INSERT INTO notifications (user_id, source_id, title_enc, body_enc, url, priority, dedupe_key, suppressed, suppress_reason, alarm)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      ON CONFLICT (source_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
      RETURNING id`,
     [
@@ -52,6 +52,7 @@ export async function recordNotification(
       n.dedupeKey ?? null,
       !decision.deliver,
       decision.deliver ? null : decision.reason,
+      n.alarm === true,
     ],
   );
   const row = rows[0];

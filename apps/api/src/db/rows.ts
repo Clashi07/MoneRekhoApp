@@ -40,6 +40,7 @@ export type NotificationRow = {
   url: string | null;
   priority: "low" | "normal" | "high";
   dedupe_key: string | null;
+  alarm: boolean;
   suppressed: boolean;
   suppress_reason: string | null;
   created_at: Date;

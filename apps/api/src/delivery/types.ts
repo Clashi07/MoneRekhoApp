@@ -4,6 +4,8 @@ import type { DeviceRow } from "../db/rows";
 export type PushMessage = {
   id: string;
   priority: "low" | "normal" | "high";
+  /** Ring like an alarm (Android: the app's loud "alarm" channel). Not secret, so it is sent even for sealed messages. */
+  alarm?: boolean;
   /** Plaintext path */
   title?: string;
   body?: string;

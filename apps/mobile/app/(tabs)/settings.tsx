@@ -43,6 +43,7 @@ export default function Settings() {
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
   const [fwdMsg, setFwdMsg] = useState<string | null>(null);
+  const [alarmMsg, setAlarmMsg] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -106,6 +107,22 @@ export default function Settings() {
     setBusy(false);
   }
 
+  async function testAlarm() {
+    setBusy(true);
+    setAlarmMsg(null);
+    const r = await api<{ message?: string }>("/notifications/test-alarm", { method: "POST", body: {} });
+    setAlarmMsg(
+      r.ok
+        ? registered
+          ? "Sent. It should ring within a few seconds."
+          : "Sent, but notifications are not enabled on this phone yet. Tap Enable notifications above."
+        : r.status === 0
+          ? "No connection."
+          : (r.data.message ?? "Could not send the test."),
+    );
+    setBusy(false);
+  }
+
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase();
     return (q ? apps.filter((a) => a.label.toLowerCase().includes(q) || a.packageName.includes(q)) : apps).slice(0, 60);
@@ -165,6 +182,18 @@ export default function Settings() {
               <Button kind="primary" title="Save forwarding" busy={busy} onPress={saveForwarding} />
             </>
           )}
+        </Card>
+      )}
+
+      {Platform.OS === "android" && (
+        <Card>
+          <T bold>Lunch alarm</T>
+          <T muted>
+            Khabo Ki lunch notices ring like an alarm (alarm volume, even on silent). Swipe the notification away to stop it. Turn the
+            ALARM volume up in your phone's sound settings.
+          </T>
+          {alarmMsg && <T muted>{alarmMsg}</T>}
+          <Button title="Ring a test alarm now" busy={busy} onPress={testAlarm} />
         </Card>
       )}
 

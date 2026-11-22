@@ -44,6 +44,8 @@ export type NormalizedNotification = {
   url?: string;
   priority?: Priority;
   dedupeKey?: string;
+  /** Ring the phone like an alarm (loud, alarm volume, long) instead of a normal notification sound. Set by trusted adapters only. */
+  alarm?: boolean;
 };
 
 /* ------------------------------- sources -------------------------------- */

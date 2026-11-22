@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SiteCredentials } from "@notify-hub/shared";
-import { dhakaDate, readLunchPage } from "../src/sites/khabo-ki";
+import { dhakaDate, khaboKiAdapter, readLunchPage } from "../src/sites/khabo-ki";
 import { SiteLoginError, type SiteAdapter, type SiteCheck, type SiteSession } from "../src/sites/types";
 import { pollDueSiteLogins, sessionCache } from "../src/workers/sites";
 import { makeApp, signup, type TestCtx } from "./helpers";
@@ -214,6 +214,23 @@ describe("lunch notices: post once, remind only while unread, silent after close
     expect(t).toHaveLength(4);
   });
 
+  it("alarm flag is stored on the lunch notice and its reminders, and not on the login-failed notice", async () => {
+    const { u, id } = await setup();
+    site.page = { ...open, notification: { ...open.notification, alarm: true } as typeof open.notification, reminder: (n) => ({ ...open.reminder(n), alarm: true }) };
+    await pollAt(0);
+    await pollAt(31);
+    const flags = async () =>
+      (await ctx.deps.db.query<{ alarm: boolean }>("SELECT alarm FROM notifications WHERE source_id = $1 ORDER BY created_at", [id])).map((r) => r.alarm);
+    expect(await flags()).toEqual([true, true]);
+
+    site.page = open; // an adapter that does not ask for an alarm gets a normal notification
+    await ctx.deps.db.query("DELETE FROM notifications WHERE source_id = $1", [id]);
+    await ctx.deps.db.query("UPDATE sources SET state = '{}'::jsonb WHERE id = $1", [id]);
+    await pollAt(300);
+    expect(await flags()).toEqual([false]);
+    expect(await titles(u.headers)).toHaveLength(1);
+  });
+
   it("reading the notice stops reminders", async () => {
     const { u } = await setup();
     site.page = open;
@@ -289,5 +306,20 @@ describe("Khabo Ki? page reader", () => {
   });
   it("uses Dhaka's date", () => {
     expect(dhakaDate(new Date("2026-11-20T20:00:00Z"))).toBe("2026-11-21");
+  });
+});
+
+describe("Khabo Ki? adapter: lunch notices ring the alarm", () => {
+  const html = (card: string) => `<h1>Today&#x27;s lunch</h1><p>21 Nov 2026</p><section>${card}</section>`;
+  const adapter = (body: string) =>
+    khaboKiAdapter({ supabaseUrl: "https://x.supabase.co", anonKey: "anon", http: async () => new Response(body, { status: 200 }) });
+
+  it("menu notice and every reminder carry alarm: true; a closed or empty page sends nothing", async () => {
+    const r = await adapter(html("<h3>beef + khichuri</h3>")).check(new Map(), new Date("2026-11-21T04:00:00Z"));
+    if (r.state !== "open") throw new Error(`expected open, got ${r.state}`);
+    expect(r.notification.alarm).toBe(true);
+    expect(r.reminder(1).alarm).toBe(true);
+    expect((await adapter(html("<h3>beef</h3><p>Ordering closed</p>")).check(new Map())).state).toBe("closed");
+    expect((await adapter(html("<p>No menu published yet.</p>")).check(new Map())).state).toBe("idle");
   });
 });

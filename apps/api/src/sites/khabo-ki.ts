@@ -125,13 +125,14 @@ export function khaboKiAdapter(opts: { supabaseUrl: string; anonKey: string; htt
     return {
       state: "open",
       status: "Menu is up",
-      notification: { title: "Today's lunch is up 🍛", body: page.summary, url: PAGE, priority: "high", dedupeKey: key },
+      notification: { title: "Today's lunch is up 🍛", body: page.summary, url: PAGE, priority: "high", dedupeKey: key, alarm: true },
       reminder: (n) => ({
         title: "Reminder: lunch ordering is still open 🍛",
         body: `You haven't opened today's lunch yet. ${page.summary}`.slice(0, 500),
         url: PAGE,
         priority: "high",
         dedupeKey: `${key}:r${n}`,
+        alarm: true,
       }),
     };
   }

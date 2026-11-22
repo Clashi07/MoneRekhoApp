@@ -440,3 +440,27 @@ describe("abuse limits (isolated app)", () => {
     }
   });
 });
+
+describe("test alarm (Settings > Ring a test alarm now)", () => {
+  const post = (headers: Record<string, string>) => ctx.app.inject({ method: "POST", url: "/v1/notifications/test-alarm", headers, payload: {} });
+
+  it("needs login and a source; rings through FCM on the alarm channel; one per minute", async () => {
+    expect((await ctx.app.inject({ method: "POST", url: "/v1/notifications/test-alarm", payload: {} })).statusCode).toBe(401);
+
+    const u = await signup(ctx);
+    expect((await post(u.headers)).statusCode).toBe(409); // no source yet
+
+    await createSource(ctx, u.headers);
+    await registerFcm(u.headers, "alarm-test-token");
+    ctx.fcm.sent.length = 0;
+    const r = await post(u.headers);
+    expect(r.statusCode).toBe(200);
+    await ctx.deps.queue.idle();
+
+    expect(ctx.fcm.sent).toHaveLength(1);
+    expect(ctx.fcm.sent[0]!.msg).toMatchObject({ alarm: true, priority: "high", title: "Test alarm ⏰" });
+    expect((await inbox(u.headers)).items.map((i) => i.title)).toEqual(["Test alarm ⏰"]);
+
+    expect((await post(u.headers)).statusCode).toBe(429);
+  });
+});

@@ -18,12 +18,16 @@ const config: ExpoConfig = {
     adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#4f46e5" },
     googleServicesFile: fs.existsSync(googleServices) ? googleServices : undefined,
     permissions: ["POST_NOTIFICATIONS"],
+    // No adb/cloud backup of app data (the session token lives there).
+    allowBackup: false,
   },
   ios: { bundleIdentifier: "com.monerekho.app", supportsTablet: false },
   plugins: [
     "expo-router",
+    "./plugins/release-signing.js",
     "expo-secure-store",
-    ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#4f46e5" }],
+    // alarm.wav -> android res/raw: the sound of the "alarm" notification channel (lib/channels.ts).
+    ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#4f46e5", sounds: ["./assets/alarm.wav"] }],
   ],
   experiments: { typedRoutes: true },
 };

@@ -35,6 +35,7 @@ export class FcmSender implements PushSender {
   buildMessage(token: string, msg: PushMessage) {
     const high = msg.priority === "high";
     const data: Record<string, string> = { id: msg.id };
+    if (msg.alarm) data.alarm = "1"; // sealed path: the app's headless task reads this to pick the alarm channel
     if (msg.sealed) {
       data.sealed = msg.sealed;
     } else {
@@ -46,7 +47,13 @@ export class FcmSender implements PushSender {
         token,
         data,
         ...(msg.sealed ? {} : { notification: { title: msg.title ?? "New notification", body: msg.body ?? "" } }),
-        android: { priority: high ? "HIGH" : "NORMAL", ttl: "86400s" },
+        android: {
+          priority: high || msg.alarm ? "HIGH" : "NORMAL",
+          ttl: "86400s",
+          // "alarm" is a channel the app creates (loud alarm sound, alarm volume). If an old app lacks it,
+          // Android falls back to its default channel: still a normal notification, never lost.
+          ...(msg.alarm && !msg.sealed ? { notification: { channel_id: "alarm" } } : {}),
+        },
         apns: {
           headers: { "apns-priority": high ? "10" : "5" },
           payload: { aps: msg.sealed ? { "mutable-content": 1, alert: { title: "New notification", body: "" } } : { sound: "default" } },

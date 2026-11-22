@@ -1,5 +1,6 @@
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
+import { ALARM_CHANNEL, ensureChannels } from "./channels";
 import { openSealed } from "./e2ee";
 
 /**
@@ -17,9 +18,11 @@ TaskManager.defineTask<Record<string, unknown>>(TASK, async ({ data, error }) =>
     const sealed = (root.sealed ?? nested.sealed) as string | undefined;
     if (!sealed) return; // plain push: the OS already displayed it
     const c = await openSealed(sealed);
+    const alarm = (root.alarm ?? nested.alarm) === "1";
+    if (alarm) await ensureChannels();
     await Notifications.scheduleNotificationAsync({
       content: { title: c.title, body: c.body, data: { url: c.url } },
-      trigger: null,
+      trigger: alarm ? { channelId: ALARM_CHANNEL } : null,
     });
   } catch {
     // Wrong key / tampered blob: show nothing rather than something misleading.

@@ -1,8 +1,9 @@
 import { useEffect } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState } from "react-native";
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { api } from "./api";
+import { ensureChannels } from "./channels";
 import { storage } from "./storage";
 
 /**
@@ -23,13 +24,7 @@ Notifications.setNotificationHandler({
 
 const shown = new Set<string>();
 
-async function ensureChannel() {
-  if (Platform.OS !== "android") return;
-  await Notifications.setNotificationChannelAsync("default", {
-    name: "Notifications",
-    importance: Notifications.AndroidImportance.HIGH,
-  });
-}
+const ensureChannel = ensureChannels;
 
 let inflight: Promise<number> | null = null;
 

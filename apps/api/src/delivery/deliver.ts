@@ -110,7 +110,7 @@ async function buildMessage(
   // E2EE only helps on FCM/APNs paths (Google/Apple relay). Web Push is already end-to-end encrypted.
   if (d.public_key && d.platform !== "web") {
     const sealed = await sealJson({ title: c.title, body: c.body, url: n.url, source: c.source }, d.public_key);
-    return { id: n.id, priority: n.priority, sealed };
+    return { id: n.id, priority: n.priority, alarm: n.alarm, sealed };
   }
-  return { id: n.id, priority: n.priority, title: c.title, body: c.body, url: n.url, source: c.source };
+  return { id: n.id, priority: n.priority, alarm: n.alarm, title: c.title, body: c.body, url: n.url, source: c.source };
 }

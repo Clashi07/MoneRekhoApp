@@ -248,6 +248,21 @@ describe("FCM message shape", () => {
     expect(m.android.priority).toBe("HIGH");
     expect(m.data).toMatchObject({ id: "1", url: "https://x" });
   });
+  it("alarm: routed to the app's alarm channel at high priority; normal pushes are not", () => {
+    const a = f.buildMessage("tok", { id: "1", priority: "normal", alarm: true, title: "T", body: "B" }).message;
+    expect(a.android.notification).toEqual({ channel_id: "alarm" });
+    expect(a.android.priority).toBe("HIGH");
+    expect(a.data).toMatchObject({ alarm: "1" });
+    const n = f.buildMessage("tok", { id: "1", priority: "high", title: "T", body: "B" }).message;
+    expect("notification" in n.android).toBe(false);
+    expect("alarm" in n.data).toBe(false);
+  });
+  it("alarm + sealed: only the non-secret flag is added (the app picks the channel itself)", () => {
+    const m = f.buildMessage("tok", { id: "1", priority: "normal", alarm: true, sealed: "OPAQUE" }).message;
+    expect(m.data).toEqual({ id: "1", alarm: "1", sealed: "OPAQUE" });
+    expect("notification" in m.android).toBe(false);
+    expect("notification" in m).toBe(false);
+  });
   it("sealed: data-only, no plaintext anywhere", () => {
     const m = f.buildMessage("tok", { id: "1", priority: "normal", sealed: "OPAQUE" });
     expect(JSON.stringify(m)).not.toMatch(/"title":"T"/);

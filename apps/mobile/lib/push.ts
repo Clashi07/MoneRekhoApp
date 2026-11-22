@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { api } from "./api";
+import { ensureChannels } from "./channels";
 import { ensureKeyPair } from "./e2ee";
 import { storage } from "./storage";
 
@@ -20,10 +21,7 @@ export const getLastPushError = () => lastPushError;
 export async function registerForPush(): Promise<PushResult> {
   if (Platform.OS !== "android") return "unsupported";
   try {
-    await Notifications.setNotificationChannelAsync("default", {
-      name: "Notifications",
-      importance: Notifications.AndroidImportance.HIGH,
-    });
+    await ensureChannels();
     const perm = await Notifications.requestPermissionsAsync();
     if (!perm.granted) return "denied";
 
