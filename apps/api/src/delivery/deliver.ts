@@ -107,10 +107,13 @@ async function buildMessage(
   d: DeviceRow,
   c: { title: string; body: string; source: string },
 ): Promise<PushMessage> {
+  // Alarm: off => ordinary notification; notification => loud channel; screen => data-only, the app shows a full-screen alarm.
+  const alarm = n.alarm && d.alarm_mode !== "off";
+  const alarmScreen = alarm && d.alarm_mode === "screen" && d.platform === "android";
   // E2EE only helps on FCM/APNs paths (Google/Apple relay). Web Push is already end-to-end encrypted.
   if (d.public_key && d.platform !== "web") {
     const sealed = await sealJson({ title: c.title, body: c.body, url: n.url, source: c.source }, d.public_key);
-    return { id: n.id, priority: n.priority, alarm: n.alarm, sealed };
+    return { id: n.id, priority: n.priority, alarm, alarmScreen, sealed };
   }
-  return { id: n.id, priority: n.priority, alarm: n.alarm, title: c.title, body: c.body, url: n.url, source: c.source };
+  return { id: n.id, priority: n.priority, alarm, alarmScreen, title: c.title, body: c.body, url: n.url, source: c.source };
 }

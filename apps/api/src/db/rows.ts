@@ -27,6 +27,7 @@ export type DeviceRow = {
   wp_p256dh: string | null;
   wp_auth: string | null;
   public_key: string | null;
+  alarm_mode: "off" | "notification" | "screen";
   created_at: Date;
   last_used_at: Date | null;
 };

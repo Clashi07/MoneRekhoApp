@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { RegisterDevice } from "@notify-hub/shared";
+import { RegisterDevice, UpdateDevice } from "@notify-hub/shared";
 import { isAllowedPushEndpoint } from "../delivery/webpush";
 import { authenticate } from "./auth";
 
@@ -16,7 +16,7 @@ export async function deviceRoutes(app: FastifyInstance) {
 
   app.get("/v1/devices", { preHandler: authenticate }, async (req) => {
     const rows = await db.query(
-      "SELECT id, platform, name, public_key IS NOT NULL AS e2ee, created_at, last_used_at FROM devices WHERE user_id = $1 ORDER BY created_at DESC",
+      "SELECT id, platform, name, public_key IS NOT NULL AS e2ee, alarm_mode AS \"alarmMode\", created_at, last_used_at FROM devices WHERE user_id = $1 ORDER BY created_at DESC",
       [req.user!.id],
     );
     return { devices: rows };
@@ -40,15 +40,28 @@ export async function deviceRoutes(app: FastifyInstance) {
     // A token that moved to another account (shared phone, re-login) is re-owned by the current user.
     const rows = await db.query<{ id: string }>(
       existing
-        ? `UPDATE devices SET user_id=$1, platform=$2, name=COALESCE($3,name), wp_p256dh=$5, wp_auth=$6, public_key=$7, last_used_at=now()
+        ? `UPDATE devices SET user_id=$1, platform=$2, name=COALESCE($3,name), wp_p256dh=$5, wp_auth=$6, public_key=$7,
+             alarm_mode=COALESCE($8::text, alarm_mode), last_used_at=now()
            WHERE id=$4 RETURNING id`
-        : `INSERT INTO devices (user_id, platform, name, push_token, wp_endpoint, wp_p256dh, wp_auth, public_key)
-           VALUES ($1,$2,$3,$4,$8,$5,$6,$7) RETURNING id`,
+        : `INSERT INTO devices (user_id, platform, name, push_token, wp_endpoint, wp_p256dh, wp_auth, public_key, alarm_mode)
+           VALUES ($1,$2,$3,$4,$8,$5,$6,$7,COALESCE($9::text, 'notification')) RETURNING id`,
       existing
-        ? [userId, body.platform, body.name ?? null, existing.id, body.webPush?.keys.p256dh ?? null, body.webPush?.keys.auth ?? null, body.publicKey ?? null]
-        : [userId, body.platform, body.name ?? null, body.pushToken ?? null, body.webPush?.keys.p256dh ?? null, body.webPush?.keys.auth ?? null, body.publicKey ?? null, body.webPush?.endpoint ?? null],
+        ? [userId, body.platform, body.name ?? null, existing.id, body.webPush?.keys.p256dh ?? null, body.webPush?.keys.auth ?? null, body.publicKey ?? null, body.alarmMode ?? null]
+        : [userId, body.platform, body.name ?? null, body.pushToken ?? null, body.webPush?.keys.p256dh ?? null, body.webPush?.keys.auth ?? null, body.publicKey ?? null, body.webPush?.endpoint ?? null, body.alarmMode ?? null],
     );
     return reply.code(existing ? 200 : 201).send({ id: rows[0]!.id });
+  });
+
+  /** Settings > Lunch alarm switch: change how THIS device wants alarms. */
+  app.patch("/v1/devices/:id", { preHandler: authenticate }, async (req, reply) => {
+    const id = z.string().uuid().safeParse((req.params as { id: string }).id);
+    if (!id.success) return reply.code(404).send({ error: "not_found" });
+    const body = UpdateDevice.parse(req.body);
+    const rows = await db.query(
+      "UPDATE devices SET alarm_mode = $3 WHERE id = $1 AND user_id = $2 RETURNING id",
+      [id.data, req.user!.id, body.alarmMode],
+    );
+    return rows[0] ? { ok: true, alarmMode: body.alarmMode } : reply.code(404).send({ error: "not_found" });
   });
 
   app.delete("/v1/devices/:id", { preHandler: authenticate }, async (req, reply) => {

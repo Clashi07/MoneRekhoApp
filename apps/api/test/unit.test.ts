@@ -270,3 +270,18 @@ describe("FCM message shape", () => {
     expect("notification" in m.message).toBe(false);
   });
 });
+
+describe("FCM full-screen alarm (alarm_mode = screen)", () => {
+  const f = new FcmSender({ project_id: "p", client_email: "e@p.iam.gserviceaccount.com", private_key: "k" });
+  it("plain: data-only (title/body in data), high priority, no notification block", () => {
+    const m = f.buildMessage("tok", { id: "1", priority: "high", alarm: true, alarmScreen: true, title: "T", body: "B", url: "https://x", source: "S" }).message;
+    expect("notification" in m).toBe(false);
+    expect("notification" in m.android).toBe(false);
+    expect(m.android.priority).toBe("HIGH");
+    expect(m.data).toEqual({ id: "1", alarm: "1", url: "https://x", source: "S", title: "T", body: "B" });
+  });
+  it("sealed: still opaque, no plaintext", () => {
+    const m = f.buildMessage("tok", { id: "1", priority: "high", alarm: true, alarmScreen: true, sealed: "OPAQUE" }).message;
+    expect(m.data).toEqual({ id: "1", alarm: "1", sealed: "OPAQUE" });
+  });
+});

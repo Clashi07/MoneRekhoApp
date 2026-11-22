@@ -464,3 +464,47 @@ describe("test alarm (Settings > Ring a test alarm now)", () => {
     expect((await post(u.headers)).statusCode).toBe(429);
   });
 });
+
+describe("alarm mode per device (Settings > Lunch alarm)", () => {
+  const post = (headers: Record<string, string>) => ctx.app.inject({ method: "POST", url: "/v1/notifications/test-alarm", headers, payload: {} });
+  const setMode = (headers: Record<string, string>, id: string, alarmMode: string) =>
+    ctx.app.inject({ method: "PATCH", url: `/v1/devices/${id}`, headers, payload: { alarmMode } });
+  const resetLimit = () => ctx.deps.db.query("UPDATE notifications SET created_at = created_at - interval '5 minutes'");
+
+  it("default = loud notification; screen = data-only full-screen alarm; off = ordinary notification", async () => {
+    const u = await signup(ctx);
+    await createSource(ctx, u.headers);
+    const reg = await ctx.app.inject({ method: "POST", url: "/v1/devices", headers: u.headers, payload: { platform: "android", pushToken: "alarm-mode-token-aaaaaaaa" } });
+    const id = reg.json().id as string;
+    const last = () => ctx.fcm.sent[ctx.fcm.sent.length - 1]!.msg;
+
+    await post(u.headers);
+    await ctx.deps.queue.idle();
+    expect(last()).toMatchObject({ alarm: true, alarmScreen: false });
+
+    expect((await setMode(u.headers, id, "screen")).statusCode).toBe(200);
+    await resetLimit();
+    await post(u.headers);
+    await ctx.deps.queue.idle();
+    expect(last()).toMatchObject({ alarm: true, alarmScreen: true, title: "Test alarm ⏰" });
+
+    expect((await setMode(u.headers, id, "off")).statusCode).toBe(200);
+    await resetLimit();
+    await post(u.headers);
+    await ctx.deps.queue.idle();
+    expect(last()).toMatchObject({ alarm: false, alarmScreen: false });
+    expect((await inbox(u.headers)).items).toHaveLength(3); // still in the inbox either way
+
+    expect((await ctx.app.inject({ method: "GET", url: "/v1/devices", headers: u.headers })).json().devices[0].alarmMode).toBe("off");
+  });
+
+  it("registering can set the mode; bad values and other people's devices are rejected", async () => {
+    const a = await signup(ctx);
+    const b = await signup(ctx);
+    const reg = await ctx.app.inject({ method: "POST", url: "/v1/devices", headers: a.headers, payload: { platform: "android", pushToken: "alarm-mode-token-bbbbbbbb", alarmMode: "screen" } });
+    const id = reg.json().id as string;
+    expect((await ctx.app.inject({ method: "GET", url: "/v1/devices", headers: a.headers })).json().devices[0].alarmMode).toBe("screen");
+    expect((await setMode(a.headers, id, "loud")).statusCode).toBe(400);
+    expect((await setMode(b.headers, id, "off")).statusCode).toBe(404);
+  });
+});

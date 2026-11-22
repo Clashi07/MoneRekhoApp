@@ -2,7 +2,9 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Platform, ScrollView, Switch, View } from "react-native";
 import type { SourceDto, SourceSecretsDto } from "@notify-hub/shared";
+import { AlarmScreen } from "../../modules/alarm-screen";
 import { NotificationListener, type InstalledApp } from "../../modules/notification-listener";
+import { pushAlarmMode } from "@/lib/alarm";
 import { api, getApiUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { ensureKeyPair } from "@/lib/e2ee";
@@ -44,12 +46,16 @@ export default function Settings() {
   const [filter, setFilter] = useState("");
   const [fwdMsg, setFwdMsg] = useState<string | null>(null);
   const [alarmMsg, setAlarmMsg] = useState<string | null>(null);
+  const [alarmOn, setAlarmOn] = useState(true);
+  const [fullScreenOk, setFullScreenOk] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       (async () => {
         setRegistered(!!(await storage.getDeviceId()));
         setE2ee(await storage.isE2eeOn());
+        setAlarmOn(await storage.isAlarmOn());
+        setFullScreenOk(AlarmScreen.canUseFullScreenIntent());
         if (NotificationListener.supported) {
           setGranted(NotificationListener.isAccessGranted());
           setChosen(new Set(NotificationListener.getConfiguredPackages()));
@@ -107,6 +113,18 @@ export default function Settings() {
     setBusy(false);
   }
 
+  async function toggleAlarm(on: boolean) {
+    setAlarmOn(on);
+    setAlarmMsg(null);
+    await storage.setAlarmOn(on);
+    if (!(await pushAlarmMode(on))) {
+      // Could not tell the server: keep the old setting so this switch never lies about what the phone will do.
+      await storage.setAlarmOn(!on);
+      setAlarmOn(!on);
+      setAlarmMsg("Could not change it. Check your connection and try again.");
+    }
+  }
+
   async function testAlarm() {
     setBusy(true);
     setAlarmMsg(null);
@@ -114,7 +132,9 @@ export default function Settings() {
     setAlarmMsg(
       r.ok
         ? registered
-          ? "Sent. It should ring within a few seconds."
+          ? alarmOn
+            ? "Sent. It should ring within a few seconds."
+            : "Sent as a normal notification, because the alarm switch is off."
           : "Sent, but notifications are not enabled on this phone yet. Tap Enable notifications above."
         : r.status === 0
           ? "No connection."
@@ -130,6 +150,30 @@ export default function Settings() {
 
   return (
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ padding: 12, gap: 12 }} keyboardShouldPersistTaps="handled">
+      {Platform.OS === "android" && (
+        <Card>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <T bold>Lunch alarm</T>
+              <T size={12} muted>
+                When Khabo Ki posts today's lunch, this phone rings like an alarm and the alarm opens on the screen, even when the phone is
+                locked or on silent. Off = a normal notification.
+              </T>
+            </View>
+            <Switch value={alarmOn} onValueChange={toggleAlarm} />
+          </View>
+          {alarmOn && !fullScreenOk && (
+            <>
+              <T muted>To open the alarm over the lock screen, allow full-screen notifications for MoneRekho.</T>
+              <Button title="Allow full-screen alarm" onPress={() => AlarmScreen.openFullScreenIntentSettings()} />
+            </>
+          )}
+          {alarmOn && <T size={12} muted>Turn the ALARM volume up in your phone's sound settings. Stop it with the red Stop button or by swiping the notification away.</T>}
+          {alarmMsg && <T muted>{alarmMsg}</T>}
+          <Button title="Ring a test alarm now" busy={busy} onPress={testAlarm} />
+        </Card>
+      )}
+
       <Card>
         <T bold>Notifications on this phone</T>
         {pushState !== "off" && <T muted>{PUSH_TEXT[pushState]}</T>}
@@ -182,18 +226,6 @@ export default function Settings() {
               <Button kind="primary" title="Save forwarding" busy={busy} onPress={saveForwarding} />
             </>
           )}
-        </Card>
-      )}
-
-      {Platform.OS === "android" && (
-        <Card>
-          <T bold>Lunch alarm</T>
-          <T muted>
-            Khabo Ki lunch notices ring like an alarm (alarm volume, even on silent). Swipe the notification away to stop it. Turn the
-            ALARM volume up in your phone's sound settings.
-          </T>
-          {alarmMsg && <T muted>{alarmMsg}</T>}
-          <Button title="Ring a test alarm now" busy={busy} onPress={testAlarm} />
         </Card>
       )}
 

@@ -35,24 +35,31 @@ export class FcmSender implements PushSender {
   buildMessage(token: string, msg: PushMessage) {
     const high = msg.priority === "high";
     const data: Record<string, string> = { id: msg.id };
-    if (msg.alarm) data.alarm = "1"; // sealed path: the app's headless task reads this to pick the alarm channel
+    if (msg.alarm) data.alarm = "1";
+    // Full-screen alarm: data-only (no notification block), so the app's own FCM service runs even when the app is
+    // closed and can ring + take over the screen. Plain text rides in data; sealed stays opaque (the app shows generic text).
+    const screen = Boolean(msg.alarm && msg.alarmScreen);
     if (msg.sealed) {
       data.sealed = msg.sealed;
     } else {
       data.url = msg.url ?? "";
       data.source = msg.source ?? "";
+      if (screen) {
+        data.title = msg.title ?? "New notification";
+        data.body = msg.body ?? "";
+      }
     }
     return {
       message: {
         token,
         data,
-        ...(msg.sealed ? {} : { notification: { title: msg.title ?? "New notification", body: msg.body ?? "" } }),
+        ...(msg.sealed || screen ? {} : { notification: { title: msg.title ?? "New notification", body: msg.body ?? "" } }),
         android: {
           priority: high || msg.alarm ? "HIGH" : "NORMAL",
           ttl: "86400s",
           // "alarm" is a channel the app creates (loud alarm sound, alarm volume). If an old app lacks it,
           // Android falls back to its default channel: still a normal notification, never lost.
-          ...(msg.alarm && !msg.sealed ? { notification: { channel_id: "alarm" } } : {}),
+          ...(msg.alarm && !msg.sealed && !screen ? { notification: { channel_id: "alarm" } } : {}),
         },
         apns: {
           headers: { "apns-priority": high ? "10" : "5" },

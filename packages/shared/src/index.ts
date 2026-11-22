@@ -138,8 +138,16 @@ export const MarkRead = z
 
 /* -------------------------------- devices ------------------------------- */
 
+/** How a phone wants alarm notifications: loud notification (default), full-screen alarm, or off. */
+export const AlarmMode = z.enum(["off", "notification", "screen"]);
+export type AlarmMode = z.infer<typeof AlarmMode>;
+
+export const UpdateDevice = z.strictObject({ alarmMode: AlarmMode });
+export type UpdateDevice = z.infer<typeof UpdateDevice>;
+
 export const RegisterDevice = z
   .strictObject({
+    alarmMode: AlarmMode.optional(),
     platform: z.enum(["android", "ios", "web"]),
     name: z.string().trim().max(60).optional(),
     /** FCM registration token (android/ios). */

@@ -1,5 +1,6 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { alarmModeFor } from "./alarm";
 import { api } from "./api";
 import { ensureChannels } from "./channels";
 import { ensureKeyPair } from "./e2ee";
@@ -30,7 +31,13 @@ export async function registerForPush(): Promise<PushResult> {
     const publicKey = e2ee ? (await ensureKeyPair()).publicKey : undefined;
 
     const r = await api<{ id?: string }>("/devices", {
-      body: { platform: "android", name: "Android phone", pushToken: String(pushToken), ...(publicKey ? { publicKey } : {}) },
+      body: {
+        platform: "android",
+        name: "Android phone",
+        pushToken: String(pushToken),
+        alarmMode: alarmModeFor(await storage.isAlarmOn()),
+        ...(publicKey ? { publicKey } : {}),
+      },
     });
     if (!r.ok || !r.data.id) return "error";
     await storage.setDeviceId(r.data.id);

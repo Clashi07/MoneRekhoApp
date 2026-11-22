@@ -6,6 +6,11 @@ export type PushMessage = {
   priority: "low" | "normal" | "high";
   /** Ring like an alarm (Android: the app's loud "alarm" channel). Not secret, so it is sent even for sealed messages. */
   alarm?: boolean;
+  /**
+   * With `alarm`: send a data-only push so the app itself rings and shows a full-screen alarm. Only for devices
+   * whose app said it can (alarm_mode = 'screen'); everyone else gets a normal notification block.
+   */
+  alarmScreen?: boolean;
   /** Plaintext path */
   title?: string;
   body?: string;

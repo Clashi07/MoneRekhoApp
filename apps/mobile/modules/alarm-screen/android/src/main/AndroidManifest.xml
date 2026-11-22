@@ -1,0 +1,30 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!-- Android 14+: lets the alarm take over the lock screen. The user can revoke it in system settings. -->
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+  <application>
+    <!--
+      Receives the app's FCM pushes before expo-notifications' own service (which declares priority -1).
+      Alarm pushes (data-only, alarm=1) are rung here; everything else is handed straight to Expo's service.
+    -->
+    <service
+      android:name="expo.modules.alarmscreen.AlarmMessagingService"
+      android:exported="false">
+      <intent-filter android:priority="10">
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+
+    <!-- The alarm screen: shown over the lock screen and turns the display on. Not launchable by other apps. -->
+    <activity
+      android:name="expo.modules.alarmscreen.AlarmActivity"
+      android:exported="false"
+      android:showWhenLocked="true"
+      android:turnScreenOn="true"
+      android:excludeFromRecents="true"
+      android:launchMode="singleTop"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+  </application>
+</manifest>
