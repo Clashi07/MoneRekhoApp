@@ -34,14 +34,32 @@ class AlarmActivity : Activity() {
       window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
     }
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    render(intent)
+    if (!handleOpen(intent)) render(intent)
   }
 
   /** A second alarm while this one is still showing replaces its text. */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    render(intent)
+    if (!handleOpen(intent)) render(intent)
+  }
+
+  /** The ringing notification was tapped: stop the alarm and go straight to the page / app (no alarm screen). */
+  private fun handleOpen(i: Intent): Boolean {
+    if (!i.getBooleanExtra(AlarmNotifier.EXTRA_OPEN, false)) return false
+    alarmId = i.getStringExtra(AlarmNotifier.EXTRA_ID).orEmpty()
+    openTarget(i.getStringExtra(AlarmNotifier.EXTRA_URL).orEmpty())
+    return true
+  }
+
+  private fun openTarget(url: String) {
+    val canOpenUrl = Uri.parse(url).scheme == "https"
+    val target = if (canOpenUrl) Intent(Intent.ACTION_VIEW, Uri.parse(url)) else packageManager.getLaunchIntentForPackage(packageName)
+    stop()
+    // Ask to unlock first: the page / app is behind the lock screen.
+    if (Build.VERSION.SDK_INT >= 26) getSystemService(KeyguardManager::class.java)?.requestDismissKeyguard(this, null)
+    target?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { startActivity(it) }
+    finish()
   }
 
   private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
@@ -82,14 +100,7 @@ class AlarmActivity : Activity() {
     if (body.isNotBlank()) root.addView(text(body, 18f, Color.parseColor("#D1D5DB")).apply { setPadding(0, 0, 0, dp(24)) })
     root.addView(button("Stop alarm", Color.parseColor("#DC2626")) { stopAndClose() })
     root.addView(
-      button(if (canOpenUrl) "Open Khabo Ki" else "Open MoneRekho", Color.parseColor("#4F46E5")) {
-        val target = if (canOpenUrl) Intent(Intent.ACTION_VIEW, Uri.parse(url)) else packageManager.getLaunchIntentForPackage(packageName)
-        stop()
-        // Ask to unlock first: the page / app is behind the lock screen.
-        if (Build.VERSION.SDK_INT >= 26) getSystemService(KeyguardManager::class.java)?.requestDismissKeyguard(this, null)
-        target?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { startActivity(it) }
-        finish()
-      },
+      button(if (canOpenUrl) "Open Khabo Ki" else "Open MoneRekho", Color.parseColor("#4F46E5")) { openTarget(url) },
     )
     setContentView(root)
   }

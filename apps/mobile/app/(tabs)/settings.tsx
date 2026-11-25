@@ -25,6 +25,18 @@ function ServerLine() {
 
 const PHONE_SOURCE = "This phone (forwarded)";
 
+type PhoneRow = { id: string; name: string | null; alarmMode: string; created_at?: string; last_used_at?: string | null };
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const two = (n: number) => String(n).padStart(2, "0");
+/** "23 Nov 15:48" in this phone's own clock, or "never". */
+function when(iso?: string | null): string {
+  if (!iso) return "never";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "?";
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
 const PUSH_TEXT: Record<PushResult, string> = {
   ok: "Notifications are on for this phone.",
   denied: "Permission denied. Allow notifications for MoneRekho in system settings.",
@@ -46,9 +58,12 @@ export default function Settings() {
   const [filter, setFilter] = useState("");
   const [fwdMsg, setFwdMsg] = useState<string | null>(null);
   const [alarmMsg, setAlarmMsg] = useState<string | null>(null);
+  const [alarmLog, setAlarmLog] = useState("");
   const [alarmOn, setAlarmOn] = useState(true);
   const [email, setEmail] = useState<string | null>(null);
-  const [phones, setPhones] = useState<{ id: string; name: string | null; alarmMode: string }[]>([]);
+  const [phones, setPhones] = useState<PhoneRow[]>([]);
+  const [phonesAt, setPhonesAt] = useState<Date | null>(null);
+  const [phonesErr, setPhonesErr] = useState(false);
   const [myDeviceId, setMyDeviceId] = useState<string | null>(null);
   const [server, setServer] = useState("");
   const [fullScreenOk, setFullScreenOk] = useState(true);
@@ -68,6 +83,7 @@ export default function Settings() {
           await storage.setEmail(me.data.user.email); // also fills it in for sessions from before this existed
         }
         setFullScreenOk(AlarmScreen.canUseFullScreenIntent());
+        setAlarmLog(AlarmScreen.lastAlarmLog());
         if (NotificationListener.supported) {
           setGranted(NotificationListener.isAccessGranted());
           setChosen(new Set(NotificationListener.getConfiguredPackages()));
@@ -79,9 +95,24 @@ export default function Settings() {
 
   async function loadPhones() {
     setMyDeviceId(await storage.getDeviceId());
-    const r = await api<{ devices?: { id: string; name: string | null; alarmMode: string }[] }>("/devices");
-    if (r.ok) setPhones(r.data.devices ?? []);
+    const r = await api<{ devices?: PhoneRow[] }>("/devices");
+    if (r.ok) {
+      setPhones(r.data.devices ?? []);
+      setPhonesAt(new Date());
+      setPhonesErr(false);
+    } else {
+      setPhonesErr(true); // keep the old list on screen, but say it may be out of date
+    }
   }
+
+  // Keep the phone list live while this tab is open: a phone that logs in or flips its alarm switch shows up within seconds.
+  useFocusEffect(
+    useCallback(() => {
+      const t = setInterval(() => void loadPhones(), 5000);
+      return () => clearInterval(t);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
 
   async function enablePush() {
     setBusy(true);
@@ -160,6 +191,8 @@ export default function Settings() {
           : (r.data.message ?? "Could not send the test."),
     );
     setBusy(false);
+    // The alarm writes its log a few seconds after the push arrives.
+    setTimeout(() => setAlarmLog(AlarmScreen.lastAlarmLog()), 6000);
   }
 
   const shown = useMemo(() => {
@@ -187,18 +220,30 @@ export default function Settings() {
         <T size={12} muted>
           Your password is never saved on this phone and cannot be shown. To use another account, log out below and log in again.
         </T>
-        <T bold size={13}>Phones that get your notifications and alarms</T>
+        <T bold size={13}>Phones logged in to this account ({phones.length})</T>
         {phones.length === 0 ? (
           <T size={12} color="#dc2626">None yet. Tap "Enable notifications" below on every phone you want alarms on.</T>
         ) : (
           phones.map((p) => (
-            <T key={p.id} size={13}>
-              {p.id === myDeviceId ? "📱 " : "• "}
-              {p.name ?? "Android phone"}
-              {p.id === myDeviceId ? " (this phone)" : ""} · {p.alarmMode === "screen" ? "alarm on" : p.alarmMode === "off" ? "alarm off" : "alarm sound only (update the app)"}
-            </T>
+            <View key={p.id} style={{ gap: 1 }}>
+              <T size={13}>
+                {p.id === myDeviceId ? "📱 " : "• "}
+                {p.name ?? "Android phone"}
+                {p.id === myDeviceId ? " (this phone)" : ""}
+              </T>
+              <T size={12} color={p.alarmMode === "screen" ? "#16a34a" : "#dc2626"}>
+                {p.alarmMode === "screen" ? "Alarm ON" : p.alarmMode === "off" ? "Alarm OFF: only a quiet notification" : "Alarm sound only (old app, update it)"}
+              </T>
+              <T size={11} muted>
+                Logged in {when(p.created_at)} · last push {when(p.last_used_at)}
+              </T>
+            </View>
           ))
         )}
+        <T size={11} muted>
+          {phonesAt ? `Updated ${two(phonesAt.getHours())}:${two(phonesAt.getMinutes())}:${two(phonesAt.getSeconds())}, refreshes every 5 seconds.` : "Loading…"}
+          {phonesErr ? " Could not reach the server: this list may be out of date." : ""}
+        </T>
         {!registered && <Button kind="primary" title="Enable notifications on this phone" busy={busy} onPress={enablePush} />}
         {server ? <T size={12} muted>{server.startsWith("https://") ? "🔒 " : ""}{server.replace("https://", "").replace("http://", "")}</T> : null}
       </Card>
@@ -210,7 +255,7 @@ export default function Settings() {
               <T bold>Lunch alarm</T>
               <T size={12} muted>
                 When Khabo Ki posts today's lunch, this phone rings like an alarm and the alarm opens on the screen, even when the phone is
-                locked or on silent. Off = a normal notification.
+                locked, on vibrate or on silent. It plays at full alarm volume and vibrates until you stop it. Off = a normal notification.
               </T>
             </View>
             <Switch value={alarmOn} onValueChange={toggleAlarm} />
@@ -221,9 +266,15 @@ export default function Settings() {
               <Button title="Allow full-screen alarm" onPress={() => AlarmScreen.openFullScreenIntentSettings()} />
             </>
           )}
-          {alarmOn && <T size={12} muted>Turn the ALARM volume up in your phone's sound settings. Stop it with the red Stop button or by swiping the notification away.</T>}
+          {alarmOn && <T size={12} muted>Stop it with the red Stop button or the Stop action on the notification. It stops by itself after 3 minutes.</T>}
           {alarmMsg && <T muted>{alarmMsg}</T>}
           <Button title="Ring a test alarm now" busy={busy} onPress={testAlarm} />
+          {alarmLog ? (
+            <>
+              <T size={12} bold>Last alarm on this phone</T>
+              <T size={11} muted>{alarmLog.trim().split("\n").slice(0, 8).join("\n")}</T>
+            </>
+          ) : null}
         </Card>
       )}
 

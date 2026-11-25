@@ -26,6 +26,11 @@ class AlarmScreenModule : Module() {
       }
     }
 
+    /** What the last alarms did on this phone (path taken, ringer mode, alarm volume, errors). Shown in Settings. */
+    Function("lastAlarmLog") {
+      AlarmDiag.read(context)
+    }
+
     /** Opens the system page where the user allows full-screen notifications for this app. */
     Function("openFullScreenIntentSettings") {
       val intent =

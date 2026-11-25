@@ -3,7 +3,19 @@
   <!-- Android 14+: lets the alarm take over the lock screen. The user can revoke it in system settings. -->
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
+  <!-- The ringing alarm runs as a foreground (media playback) service: loops the sound, vibrates, keeps the CPU awake. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+
   <application>
+    <!-- Plays the alarm sound on the ALARM stream at full volume, so vibrate / silent mode cannot mute it. -->
+    <service
+      android:name="expo.modules.alarmscreen.AlarmService"
+      android:exported="false"
+      android:foregroundServiceType="mediaPlayback" />
+
     <!--
       Receives the app's FCM pushes before expo-notifications' own service (which declares priority -1).
       Alarm pushes (data-only, alarm=1) are rung here; everything else is handed straight to Expo's service.
